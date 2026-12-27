@@ -1,7 +1,7 @@
 /* EMERGENZA – service worker: funzionamento offline.
    La pagina viene cercata in rete per al massimo 3 secondi (così gli aggiornamenti arrivano da soli);
    se la rete manca o è lenta si apre subito la copia salvata sul dispositivo. */
-const CACHE = 'emergenza-v4';
+const CACHE = 'emergenza-v5';
 const WAIT = 3000;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest',
@@ -29,9 +29,16 @@ const page = req => new Promise(resolve => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  if (new URL(req.url).pathname.endsWith('version.txt')) return; /* sempre dalla rete */
   if (req.mode === 'navigate' || req.destination === 'document') { e.respondWith(page(req)); return; }
   e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
     return res;
   })));
+});
+/* pulsante Aggiorna: scarica la nuova pagina senza limite di 3 secondi */
+self.addEventListener('message', e => {
+  if (e.data !== 'aggiorna') return;
+  e.waitUntil(fetch('index.html', { cache: 'reload' }).then(r => { if (!r.ok) throw 0; return caches.open(CACHE).then(c => c.put('index.html', r)); })
+    .then(() => e.ports[0].postMessage('ok'), () => e.ports[0].postMessage('no')));
 });
